@@ -140,7 +140,7 @@ fn reports_added_removed_and_changed_csv_rows() {
 }
 
 #[test]
-fn rejects_different_csv_column_order() {
+fn matches_csv_columns_by_name() {
     let output = Command::new(env!("CARGO_BIN_EXE_csv-analyzer"))
         .args([
             "diff",
@@ -150,14 +150,13 @@ fn rejects_different_csv_column_order() {
         .output()
         .expect("failed to run csv-analyzer");
 
-    assert_eq!(output.status.code(), Some(1));
-    assert!(output.stdout.is_empty());
-
-    let stderr = String::from_utf8(output.stderr).expect("expected UTF-8 output");
-    assert_eq!(
-        stderr.trim(),
-        "CSV files must have the same columns in the same order."
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
+    assert!(output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
 }
 
 #[test]
@@ -180,5 +179,75 @@ fn matches_csv_rows_by_selected_column() {
     assert_eq!(
         stdout.trim_end(),
         "Changed: plate=TEST-001, empty_weight: 12000 -> 12450"
+    );
+}
+
+#[test]
+fn reports_changes_when_csv_columns_are_reordered() {
+    let output = Command::new(env!("CARGO_BIN_EXE_csv-analyzer"))
+        .args([
+            "diff",
+            "tests/fixtures/diff_reordered_columns.csv",
+            "tests/fixtures/diff_after.csv",
+        ])
+        .output()
+        .expect("failed to run csv-analyzer");
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+
+    let stdout = String::from_utf8(output.stdout).expect("expected UTF-8 output");
+    assert_eq!(
+        stdout.lines().collect::<Vec<_>>(),
+        vec![
+            "Added: id=102",
+            "Removed: id=101",
+            "Changed: id=100, empty_weight: 12000 -> 12450",
+        ]
+    );
+}
+
+#[test]
+fn rejects_different_csv_column_names() {
+    let output = Command::new(env!("CARGO_BIN_EXE_csv-analyzer"))
+        .args([
+            "diff",
+            "tests/fixtures/diff_before.csv",
+            "tests/fixtures/diff_by_plate_before.csv",
+            "--key",
+            "empty_weight",
+        ])
+        .output()
+        .expect("failed to run csv-analyzer");
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+
+    let stderr = String::from_utf8(output.stderr).expect("expected UTF-8 output");
+    assert_eq!(stderr.trim(), "CSV files must have the same column names.");
+}
+
+#[test]
+fn rejects_duplicate_csv_column_names() {
+    let output = Command::new(env!("CARGO_BIN_EXE_csv-analyzer"))
+        .args([
+            "diff",
+            "tests/fixtures/diff_before.csv",
+            "tests/fixtures/diff_duplicate_columns.csv",
+        ])
+        .output()
+        .expect("failed to run csv-analyzer");
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+
+    let stderr = String::from_utf8(output.stderr).expect("expected UTF-8 output");
+    assert_eq!(
+        stderr.trim(),
+        "CSV files must not have duplicate column names."
     );
 }

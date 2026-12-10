@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io;
 
@@ -95,8 +95,23 @@ fn main() -> Result<(), csv::Error> {
         let before = read_rows_by_key(&before_path, &key)?;
         let after = read_rows_by_key(&after_path, &key)?;
 
-        if before.headers != after.headers {
-            eprintln!("CSV files must have the same columns in the same order.");
+        let before_columns: BTreeSet<_> = before.headers.iter().collect();
+        let after_columns: BTreeMap<_, _> = after
+            .headers
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name, index))
+            .collect();
+
+        if before_columns.len() != before.headers.len()
+            || after_columns.len() != after.headers.len()
+        {
+            eprintln!("CSV files must not have duplicate column names.");
+            std::process::exit(1);
+        }
+
+        if !before_columns.iter().eq(after_columns.keys()) {
+            eprintln!("CSV files must have the same column names.");
             std::process::exit(1);
         }
 
@@ -117,11 +132,10 @@ fn main() -> Result<(), csv::Error> {
                 continue;
             };
 
-            for (column, (old, new)) in before
-                .headers
-                .iter()
-                .zip(before_row.iter().zip(after_row.iter()))
-            {
+            for (before_index, column) in before.headers.iter().enumerate() {
+                let old = &before_row[before_index];
+                let new = &after_row[after_columns[column]];
+
                 if old != new {
                     println!("Changed: {key}={id}, {column}: {old} -> {new}");
                 }
